@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>抖音云端自动续火花 · Douyin Cloud Streak</title>
+  <link rel="stylesheet" href="/static/vendor/element-plus.css" />
+  <style>
+    /* ==========================================================================
+       经典简约黑白 / 极简现代风格 (Clean Minimalist Black & White)
+       ========================================================================== */
+    :root {
+      /* 核心色彩体系：黑白灰阶 */
+      --bg-page: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-surface-subtle: #f1f5f9;
+      --bg-surface-hover: #e2e8f0;
+      --bg-input: #ffffff;
+
+      --border-color: #e2e8f0;
+      --border-dark: #cbd5e1;
+      --border-focus: #0f172a;
+
+      --text-main: #0f172a;
+      --text-regular: #334155;
+      --text-muted: #64748b;
+      --text-light: #94a3b8;
+
+      /* 点缀色 */
+      --color-primary: #0f172a; /* 极简曜黑 */
+      --color-primary-hover: #1e293b;
+      --color-fire: #ea580c;    /* 火花橙 */
+      --color-success: #16a34a;
+      --color-warning: #d97706;
+      --color-danger: #dc2626;
+
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-full: 9999px;
+
+      --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.06), 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+      --shadow-card-hover: 0 4px 12px 0 rgba(0, 0, 0, 0.08);
+      --transition: all 0.15s ease;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-family);
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    /* 滚动条美化 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: var(--radius-full); }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* ==========================================================================
+       顶部导航栏
+       ========================================================================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border-color);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 20px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      background: #0f172a;
+      color: #ea580c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+    .brand-text h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-main);
+      letter-spacing: -0.01em;
+    }
+    .brand-text p {
+      margin: 0;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .topbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==========================================================================
+       页面主体布局
+       ========================================================================== */
+    .app-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px;
+    }
+    .shell {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 800px) {
+      .shell {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+    }
+
+    /* 侧边导航 */
+    .side-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 8px;
+      box-shadow: var(--shadow-card);
+    }
+    @media (max-width: 800px) {
+      .side-nav {
+        flex-direction: row;
+        overflow-x: auto;
+      }
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-regular);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: var(--transition);
+      white-space: nowrap;
+    }
+    .nav-btn:hover {
+      background: var(--bg-surface-subtle);
+      color: var(--text-main);
+    }
+    .nav-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .nav-btn .icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       卡片与面板 (Cards)
+       ========================================================================== */
+    .main-view {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-card);
+      padding: 20px 24px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin: 3px 0 0;
+    }
+
+    /* ==========================================================================
+       概览数据看板 (Stats Strip)
+       ========================================================================== */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 500px) {
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+    .stat-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: var(--transition);
+    }
+    .stat-box:hover {
+      border-color: var(--border-dark);
+      box-shadow: var(--shadow-card-hover);
+    }
+    .stat-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .stat-value {
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-main);
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    /* ==========================================================================
+       按钮体系
+       ========================================================================== */
+    .btn-action-primary {
+      background: #0f172a !important;
+      color: #ffffff !important;
+      border: 1px solid #0f172a !important;
+      border-radius: var(--radius-sm) !important;
+      font-weight: 600 !important;
+      transition: var(--transition) !important;
+    }
+    .btn-action-primary:hover {
+      background: #1e293b !important;
+      border-color: #1e293b !important;
+    }
+    .btn-action-fire {
+      background: #ea580c !important;
+      color: #ffffff !important;
+      border: 1px solid #ea580c !important;
+      border-radius: var(--radius-sm) !important;
+      font-weight: 600 !important;
+      transition: var(--transition) !important;
+    }
+    .btn-action-fire:hover {
+      background: #c2410c !important;
+      border-color: #c2410c !important;
+    }
+
+    /* ==========================================================================
+       表格与台账
+       ========================================================================== */
+    .table-box {
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .el-table {
+      --el-table-bg-color: #ffffff !important;
+      --el-table-tr-bg-color: #ffffff !important;
+      --el-table-header-bg-color: #f8fafc !important;
+      --el-table-row-hover-bg-color: #f1f5f9 !important;
+      --el-table-border-color: #f1f5f9 !important;
+      --el-table-text-color: var(--text-main) !important;
+      --el-table-header-text-color: var(--text-regular) !important;
+      font-size: 13.5px;
+    }
+    .el-table th.el-table__cell {
+      font-weight: 600;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-color) !important;
+    }
+    .el-table td.el-table__cell {
+      padding: 10px 14px;
+      border-bottom: 1px solid #f1f5f9 !important;
+    }
+    .mini-spark {
+      color: #ea580c;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    /* ==========================================================================
+       日志控制台 (Clean Terminal)
+       ========================================================================== */
+    .terminal-box {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .terminal-header {
+      background: #1e293b;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #94a3b8;
+      font-size: 12px;
+      font-family: var(--font-mono);
+    }
+    .terminal-body {
+      margin: 0;
+      padding: 14px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #e2e8f0;
+      height: 380px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    /* ==========================================================================
+       表单与控件 (Element Plus Overrides)
+       ========================================================================== */
+    .el-input__wrapper, .el-textarea__inner {
+      background-color: #ffffff !important;
+      border: 1px solid var(--border-color) !important;
+      box-shadow: none !important;
+      border-radius: var(--radius-sm) !important;
+      color: var(--text-main) !important;
+      transition: var(--transition);
+    }
+    .el-input__wrapper:hover, .el-textarea__inner:hover {
+      border-color: var(--border-dark) !important;
+    }
+    .el-input__wrapper.is-focus, .el-textarea__inner:focus {
+      border-color: #0f172a !important;
+      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.1) !important;
+    }
+    .el-form-item__label {
+      color: var(--text-main) !important;
+      font-weight: 500;
+      font-size: 13.5px;
+    }
+    .el-button {
+      border-radius: var(--radius-sm) !important;
+      font-weight: 500;
+      transition: var(--transition);
+    }
+    .el-tag {
+      border-radius: var(--radius-sm);
+      font-weight: 500;
+    }
+
+    .icon-svg {
+      width: 15px;
+      height: 15px;
+      display: inline-block;
+      vertical-align: middle;
+      fill: currentColor;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- 登录/注册覆盖层 -->
+    <div v-show="!authed" style="min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg-page); padding:20px;">
+      <div class="card" style="width:100%; max-width:400px;">
+        <div class="card-header" style="justify-content:center;">
+          <h3 class="card-title">🔥 {{ authMode === 'login' ? '登录' : '注册' }}</h3>
+        </div>
+        <el-form label-position="top" @submit.prevent>
+          <el-form-item label="用户名">
+            <el-input v-model="authForm.username" placeholder="3-32 位字母/数字/下划线" />
+          </el-form-item>
+          <el-form-item label="密码">
+            <el-input v-model="authForm.password" type="password" show-password @keyup.enter="authMode === 'login' ? doLogin() : doRegister()" />
+          </el-form-item>
+          <el-form-item v-if="authMode === 'register'" label="邀请码">
+            <el-input v-model="authForm.invite_code" placeholder="向管理员索取" />
+          </el-form-item>
+          <el-button v-if="authMode === 'login'" type="primary" class="btn-action-primary" style="width:100%;" :loading="authLoading" @click="doLogin">登录</el-button>
+          <el-button v-else type="primary" class="btn-action-primary" style="width:100%;" :loading="authLoading" @click="doRegister">注册</el-button>
+          <div style="margin-top:12px; text-align:center; font-size:13px; color:var(--text-muted);">
+            <a href="#" @click.prevent="authMode = authMode === 'login' ? 'register' : 'login'">
+              {{ authMode === 'login' ? '没有账号？去注册' : '已有账号？去登录' }}
+            </a>
+          </div>
+        </el-form>
+      </div>
+    </div>
+
+    <!-- 顶部导航栏 -->
+    <header v-show="authed" class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-icon" v-html="ICONS.fire" aria-hidden="true"></div>
+          <div class="brand-text">
+            <h1>抖音云端自动续火花</h1>
+            <p>Douyin Cloud Streak · 智能云端/本地火花守护系统</p>
+          </div>
+        </div>
+        <div class="topbar-meta">
+          <el-tag :type="sessionTag.type" size="small">{{ sessionTag.text }}</el-tag>
+          <el-tag v-if="status.running" type="warning" size="small">执行中…</el-tag>
+          <el-button v-if="status.running" size="small" type="danger" plain @click="resetRunningState">
+            强制停止 / 重置
+          </el-button>
+        </div>
+        <div class="topbar-actions">
+          <el-button size="small" @click="loadAll">
+            <span class="icon-svg" style="margin-right: 4px;" v-html="ICONS.reload"></span>刷新
+          </el-button>
+          <el-button size="small" @click="doLogout">
+            <span class="icon-svg" style="margin-right: 4px;" v-html="ICONS.key"></span>退出
+          </el-button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主体容器 -->
+    <div v-show="authed" class="app-container">
+      <div class="shell">
+        <!-- 侧边导航栏 -->
+        <nav class="side-nav" aria-label="功能导航">
+          <button
+            v-for="item in visibleNavItems"
+            :key="item.name"
+            type="button"
+            class="nav-btn"
+            :class="{ active: tab === item.name }"
+            @click="tab = item.name"
+          >
+            <span class="icon" v-html="ICONS[item.icon]" aria-hidden="true"></span>
+            <span>{{ item.label }}</span>
+          </button>
+        </nav>
+
+        <!-- 主视图区 -->
+        <main class="main-view">
+          <!-- 1. 运行概览页 -->
+          <div v-show="tab === 'overview'">
+            <!-- 指标统计条 -->
+            <div class="stats-grid" style="margin-bottom: 18px;">
+              <div class="stat-box">
+                <div class="stat-label">登录凭证状态</div>
+                <div class="stat-value" :style="{ color: status.state_file_exists ? '#16a34a' : '#dc2626' }">
+                  {{ status.state_file_exists ? '已就绪' : '未登录' }}
+                </div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">守护状态</div>
+                <div class="stat-value" :style="{ color: status.running ? '#d97706' : '#0f172a' }">
+                  {{ status.running ? '执行中' : (config.auto_run_enabled ? '定时就绪' : '已暂停') }}
+                </div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">已勾选好友</div>
+                <div class="stat-value">
+                  {{ selectedFriendCount }} <span style="font-size: 13px; color: var(--text-muted); font-weight: 400;">/ {{ totalContactCount }} 人</span>
+                </div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">已有火花好友</div>
+                <div class="stat-value" style="color: #ea580c;">
+                  {{ sparkFriendCount }} <span style="font-size: 13px; color: var(--text-muted); font-weight: 400;">人</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 快捷执行面板 -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">🔥 立即触发续火花</h3>
+                  <p class="card-desc">手动启动一次自动化流程，或在下方查看最近执行记录与结果。</p>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                  <el-button class="btn-action-fire" :disabled="status.running" @click="runStreak(false)">
+                    <span class="icon-svg" style="margin-right: 4px;" v-html="ICONS.fire"></span>
+                    {{ status.running ? '任务执行中...' : '立即续火花' }}
+                  </el-button>
+                  <el-button :disabled="status.running" @click="runStreak(true)">
+                    模拟演练 (Dry-Run)
+                  </el-button>
+                </div>
+              </div>
+
+              <!-- 最近执行概况 -->
+              <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; font-size: 13.5px;">
+                <div style="background: var(--bg-surface-subtle); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+                  <div style="color: var(--text-muted); margin-bottom: 4px;">最近一次执行时间</div>
+                  <div style="font-weight: 600; color: var(--text-main);">{{ lastRunInfo.time || '暂无运行记录' }}</div>
+                </div>
+                <div style="background: var(--bg-surface-subtle); padding: 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+                  <div style="color: var(--text-muted); margin-bottom: 4px;">执行结果简报</div>
+                  <div style="font-weight: 600;" :style="{ color: lastRunInfo.success ? '#16a34a' : '#d97706' }">
+                    {{ lastRunInfo.summary || '就绪待命' }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. 好友与台账页 -->
+          <div v-show="tab === 'friends'">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">👥 好友与消息台账</h3>
+                  <p class="card-desc">自动同步抖音好友列表，一键勾选火花好友，保存后每日定时自动发送。</p>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <el-button type="primary" size="small" class="btn-action-primary" :loading="syncing" @click="syncContacts">
+                    同步联系人
+                  </el-button>
+                  <el-button size="small" @click="autoSelectSparkFriends">
+                    一键勾选火花好友
+                  </el-button>
+                  <el-button size="small" @click="clearSelectedFriends">
+                    清空勾选
+                  </el-button>
+                  <el-button type="success" size="small" :loading="savingLedger" @click="saveLedgerSelection">
+                    保存勾选配置
+                  </el-button>
+                </div>
+              </div>
+
+              <!-- 搜索过滤条 -->
+              <div style="margin-bottom: 12px; display: flex; gap: 12px; align-items: center;">
+                <el-input
+                  v-model="searchKeyword"
+                  placeholder="搜索好友昵称或火花天数..."
+                  clearable
+                  size="small"
+                  style="max-width: 280px;"
+                />
+                <div style="font-size: 13px; color: var(--text-muted);">
+                  已勾选 <strong style="color: var(--text-main);">{{ selectedFriendCount }}</strong> 位好友
+                </div>
+              </div>
+
+              <!-- 好友表格 -->
+              <div class="table-box">
+                <el-table :data="filteredContacts" style="width: 100%;" max-height="520">
+                  <el-table-column width="55" align="center">
+                    <template #default="{ row }">
+                      <el-checkbox v-model="row.selected" />
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="nickname" label="好友昵称" min-width="180">
+                    <template #default="{ row }">
+                      <span style="font-weight: 500; color: var(--text-main);">{{ row.nickname }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="spark_days" label="火花天数" width="130" sortable>
+                    <template #default="{ row }">
+                      <span v-if="row.spark_days && row.spark_days > 0" class="mini-spark">
+                        🔥 {{ row.spark_days }} 天
+                      </span>
+                      <span v-else style="color: var(--text-light); font-size: 12px;">未点亮</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="last_status" label="最近状态" width="130">
+                    <template #default="{ row }">
+                      <el-tag v-if="row.last_status === 'success'" type="success" size="small">成功</el-tag>
+                      <el-tag v-else-if="row.last_status === 'failed'" type="danger" size="small">失败</el-tag>
+                      <el-tag v-else type="info" size="small">待发送</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="last_sent_at" label="最后发送时间" width="170">
+                    <template #default="{ row }">
+                      <span style="font-size: 12px; color: var(--text-muted);">{{ row.last_sent_at || '-' }}</span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. 定时与风控设置页 -->
+          <div v-show="tab === 'settings'">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">⏰ 定时与拟人化风控配置</h3>
+                  <p class="card-desc">配置每日自动执行时间、随机抖动延迟与安全发送间隔，保护主号安全。</p>
+                </div>
+                <el-button type="primary" size="small" class="btn-action-primary" :loading="savingConfig" @click="saveConfigForm">
+                  保存设置
+                </el-button>
+              </div>
+
+              <el-form label-position="top" style="max-width: 600px;">
+                <el-form-item label="每日自动发送时间 (24小时制)">
+                  <el-input v-model="config.schedule_time" placeholder="例如 21:00" style="max-width: 200px;" />
+                  <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">建议设置在晚间 20:00 ~ 22:30 之间。</div>
+                </el-form-item>
+
+                <el-form-item label="随机时间抖动 (分钟)">
+                  <el-input-number v-model="config.jitter_minutes" :min="0" :max="60" />
+                  <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">在设定时间的 0 ~ N 分钟内随机启动，模拟真人不规律上线。</div>
+                </el-form-item>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                  <el-form-item label="好友发送最小间隔 (秒)">
+                    <el-input-number v-model="config.send_gap_min" :min="3" :max="30" />
+                  </el-form-item>
+                  <el-form-item label="好友发送最大间隔 (秒)">
+                    <el-input-number v-model="config.send_gap_max" :min="6" :max="60" />
+                  </el-form-item>
+                </div>
+
+                <el-form-item label="文案生成模板列表 (支持动态变量 [一言], [日期], [时间])">
+                  <el-input
+                    v-model="messagesText"
+                    type="textarea"
+                    :rows="4"
+                    placeholder="每行一条文案，支持 [一言] 动态名句"
+                  />
+                  <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">系统每次随机抽取并自动记忆去重，推荐包含 <code>[一言]</code> 自动获取诗词名句。</div>
+                </el-form-item>
+
+                <el-form-item label="定时任务开关">
+                  <el-switch v-model="config.auto_run_enabled" active-text="开启每日自动定时执行" />
+                </el-form-item>
+              </el-form>
+            </div>
+          </div>
+
+          <!-- 4. 运行日志终端页 -->
+          <div v-show="tab === 'logs'">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">💻 实时运行日志</h3>
+                  <p class="card-desc">查看后台自动化执行步骤、会话坐标核验与发送状态。</p>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                  <el-button size="small" @click="fetchLogs">刷新日志</el-button>
+                  <el-button size="small" @click="clearLogs">清空显示</el-button>
+                </div>
+              </div>
+
+              <div class="terminal-box">
+                <div class="terminal-header">
+                  <span>douyin-cloud-streak.log</span>
+                  <span>UTF-8</span>
+                </div>
+                <pre class="terminal-body" id="terminal-view">{{ logsContent || '暂无日志输出，点击上方“刷新日志”获取。' }}</pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. 通行证凭证管理页 -->
+          <div v-show="tab === 'credentials'">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">🔑 登录通行证管理</h3>
+                  <p class="card-desc">管理抖音账号登录凭据 (state.json)，支持直接上传通行证文件。</p>
+                </div>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 16px; max-width: 520px;">
+                <div style="padding: 16px; background: var(--bg-surface-subtle); border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
+                  <div style="font-size: 14px; font-weight: 600; margin-bottom: 6px;">
+                    当前凭证状态: 
+                    <span :style="{ color: status.state_file_exists ? '#16a34a' : '#dc2626' }">
+                      {{ status.state_file_exists ? '✓ 已检测到有效登录态' : '✗ 未检测到登录态' }}
+                    </span>
+                  </div>
+                  <div v-if="status.douyin_account && status.douyin_account.has_state" style="font-size: 12.5px; color: var(--text-muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+                    <div>🔑 当前登录态绑定抖音账号标识：</div>
+                    <div style="font-family: var(--font-mono); margin-top: 4px; color: var(--text-main);">
+                      UID: <strong>{{ status.douyin_account.uid_tt || '未知' }}</strong>
+                      <span v-if="status.douyin_account.sessionid_prefix" style="margin-left: 12px;">
+                        Session: <strong>{{ status.douyin_account.sessionid_prefix }}…</strong>
+                      </span>
+                    </div>
+                    <div style="margin-top: 6px; color: var(--color-warning); font-size: 12px;">
+                      ⚠️ 请确认此标识是您本人的抖音账号，若与他人相同则说明上传了错误的登录态文件，同步的将是对方的联系人！
+                    </div>
+                  </div>
+                  <div style="font-size: 12.5px; color: var(--text-muted); margin-top: 8px;">
+                    若凭证过期失效，请在电脑端双击 <code>1.本地提取通行证.bat</code> 扫码，或在下方直接上传新生成的 <code>state.json</code>。
+                  </div>
+                </div>
+
+                <div>
+                  <input type="file" ref="fileInput" accept=".json" style="display: none;" @change="handleFileUpload" />
+                  <el-button type="primary" class="btn-action-primary" @click="$refs.fileInput.click()">
+                    上传 state.json 通行证文件
+                  </el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. 管理员页 -->
+          <div v-show="tab === 'admin'">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">👥 用户管理</h3>
+                  <p class="card-desc">手动创建用户，或删除用户（含其全部数据）。</p>
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; margin-bottom:12px; max-width:520px;">
+                <el-input v-model="admin.newUsername" placeholder="用户名" style="max-width:180px;" />
+                <el-input v-model="admin.newPassword" placeholder="密码" type="password" show-password style="max-width:180px;" />
+                <el-button type="primary" class="btn-action-primary" @click="createUser">创建用户</el-button>
+              </div>
+              <div class="table-box">
+                <el-table :data="admin.users" style="width:100%;">
+                  <el-table-column label="抖音昵称" min-width="180">
+                    <template #default="{ row }">
+                      <div v-if="row.nickname" style="display:flex; align-items:center; gap:8px;">
+                        <el-avatar :size="28" :src="row.avatar_url" v-if="row.avatar_url" />
+                        <span>{{ row.nickname }}</span>
+                      </div>
+                      <span v-else style="color:var(--text-muted);">未上传</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="username" label="用户名" min-width="140" />
+                  <el-table-column label="管理员" width="100">
+                    <template #default="{ row }">
+                      <el-tag v-if="row.is_admin" type="warning" size="small">是</el-tag>
+                      <el-tag v-else type="info" size="small">否</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="created_at" label="创建时间" min-width="180" />
+                  <el-table-column label="操作" width="120">
+                    <template #default="{ row }">
+                      <el-button v-if="!row.is_admin" size="small" type="danger" plain @click="deleteUser(row.id)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">🎫 邀请码管理</h3>
+                  <p class="card-desc">生成一次性邀请码，家人凭码自助注册。</p>
+                </div>
+                <el-button type="primary" class="btn-action-primary" @click="createInviteCodes">新增邀请码</el-button>
+              </div>
+              <div class="table-box">
+                <el-table :data="admin.inviteCodes" style="width:100%;">
+                  <el-table-column prop="code" label="邀请码" min-width="220">
+                    <template #default="{ row }">
+                      <code style="font-family:var(--font-mono);">{{ row.code }}</code>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="状态" width="120">
+                    <template #default="{ row }">
+                      <el-tag v-if="row.used_by" type="info" size="small">已使用</el-tag>
+                      <el-tag v-else-if="row.disabled" type="danger" size="small">已作废</el-tag>
+                      <el-tag v-else type="success" size="small">可用</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="created_at" label="创建时间" min-width="180" />
+                  <el-table-column label="操作" width="120">
+                    <template #default="{ row }">
+                      <el-button size="small" type="danger" plain @click="deleteInviteCode(row.code)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- 安全令牌弹窗 -->
+    <el-dialog v-model="tokenDialogVisible" title="管理后台安全令牌 (Token)" width="420px">
+      <p style="font-size: 13px; color: var(--text-muted); margin-top: 0;">
+        首次访问或部署在云服务器时，请输入服务器 <code>.env</code> 中配置的 <code>AUTH_TOKEN</code>。
+      </p>
+      <el-input v-model="tokenInput" placeholder="输入访问安全令牌" show-password />
+      <template #footer>
+        <el-button @click="tokenDialogVisible = false">取消</el-button>
+        <el-button type="primary" class="btn-action-primary" @click="saveToken">保存并应用</el-button>
+      </template>
+    </el-dialog>
+  </div>
+
+  <!-- 引入依赖脚本 -->
+  <script src="/static/vendor/vue.global.prod.js"></script>
+  <script src="/static/vendor/element-plus.full.min.js"></script>
+  <script src="/static/vendor/axios.min.js"></script>
+
+  <script>
+    const { createApp, ref, reactive, computed, onMounted, nextTick } = Vue;
+
+    const ICONS = {
+      fire: `<svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12.003 2c-.12 0-.24.03-.35.08-1.56.75-3.66 2.37-4.52 4.41-.9 2.13-.53 4.2.49 5.86-.48-.68-.86-1.48-1.02-2.35-.07-.37-.47-.59-.83-.46-.35.12-.55.49-.47.85.34 1.63 1.13 3.09 2.24 4.19C6.46 15.65 6 17.27 6 19c0 2.76 2.69 5 6 5s6-2.24 6-5c0-1.89-.54-3.57-1.74-4.88-.23-.25-.49-.48-.76-.69 1.15-1.12 1.95-2.61 2.29-4.28.08-.36-.12-.73-.47-.85-.36-.13-.76.09-.83.46-.16.87-.54 1.67-1.02 2.35 1.02-1.66 1.39-3.73.49-5.86-.86-2.04-2.96-3.66-4.52-4.41-.11-.05-.23-.08-.35-.08zM12 14c1.66 0 3 1.34 3 3 0 1.66-1.34 3-3 3s-3-1.34-3-3c0-1.66 1.34-3 3-3z"/></svg>`,
+      grid: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>`,
+      users: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>`,
+      clock: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`,
+      terminal: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>`,
+      key: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-1.5 1.5L14 9l-1.5-1.5L11 9l-1.5-1.5L8 9l-4 4a5.66 5.66 0 1 0 8 8l4-4 1.5-1.5L18 14l1.5-1.5 1.5 1.5L22 13l-1-1 1-1-1-1 1-1-2-2z"></path></svg>`,
+      reload: `<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>`
+    };
+
+    const app = createApp({
+      setup() {
+        const tab = ref('overview');
+        const authed = ref(false);
+        const currentUser = ref(null);
+        const authMode = ref('login');
+        const authForm = reactive({ username: '', password: '', invite_code: '' });
+        const authLoading = ref(false);
+        const syncing = ref(false);
+        const savingLedger = ref(false);
+        const savingConfig = ref(false);
+        const tokenDialogVisible = ref(false);
+        const tokenInput = ref('');
+        const searchKeyword = ref('');
+        const logsContent = ref('');
+
+        const navItems = [
+          { name: 'overview', label: '运行概览', icon: 'grid' },
+          { name: 'friends', label: '好友与消息', icon: 'users' },
+          { name: 'settings', label: '定时与风控', icon: 'clock' },
+          { name: 'logs', label: '实时日志', icon: 'terminal' },
+          { name: 'credentials', label: '凭证管理', icon: 'key' }
+        ];
+
+        const visibleNavItems = computed(() => {
+          if (currentUser.value && currentUser.value.is_admin) {
+            return [...navItems, { name: 'admin', label: '管理员', icon: 'users' }];
+          }
+          return navItems;
+        });
+
+        const status = reactive({
+          running: false,
+          state_file_exists: false,
+          state_conflict: null,
+          douyin_account: {}
+        });
+
+        const config = reactive({
+          schedule_time: '21:00',
+          jitter_minutes: 30,
+          send_gap_min: 6,
+          send_gap_max: 12,
+          messages: ['🔥 续火花', '今天也要开心哦 🔥', '[一言]'],
+          auto_run_enabled: true
+        });
+
+        const messagesText = ref('');
+        const contacts = ref([]);
+        const lastRunInfo = reactive({
+          time: '',
+          summary: '',
+          success: true
+        });
+
+        const getToken = () => localStorage.getItem('dcs_auth_token') || '';
+        const setToken = (t) => localStorage.setItem('dcs_auth_token', t);
+
+        const api = axios.create();
+        api.interceptors.request.use((req) => {
+          req.headers['x-auth-token'] = getToken();
+          return req;
+        });
+        api.interceptors.response.use(
+          (res) => res,
+          (err) => {
+            if (err.response && err.response.status === 401) {
+              setToken('');
+              authed.value = false;
+            }
+            return Promise.reject(err);
+          }
+        );
+
+        const checkAuth = async () => {
+          try {
+            const res = await api.get('/api/auth/me');
+            currentUser.value = res.data;
+            authed.value = true;
+            return true;
+          } catch (e) {
+            authed.value = false;
+            return false;
+          }
+        };
+
+        const doLogin = async () => {
+          if (!authForm.username || !authForm.password) {
+            ElementPlus.ElMessage.warning('请输入用户名和密码');
+            return;
+          }
+          authLoading.value = true;
+          try {
+            const res = await api.post('/api/auth/login', {
+              username: authForm.username, password: authForm.password
+            });
+            setToken(res.data.token);
+            currentUser.value = res.data.user;
+            authed.value = true;
+            authForm.password = '';
+            await loadAll();
+            if (currentUser.value && currentUser.value.is_admin) await loadAdmin();
+          } catch (e) {
+            ElementPlus.ElMessage.error('登录失败: ' + (e.response?.data?.detail || e.message));
+          } finally {
+            authLoading.value = false;
+          }
+        };
+
+        const doRegister = async () => {
+          if (!authForm.username || !authForm.password || !authForm.invite_code) {
+            ElementPlus.ElMessage.warning('请填写用户名、密码和邀请码');
+            return;
+          }
+          authLoading.value = true;
+          try {
+            const res = await api.post('/api/auth/register', {
+              username: authForm.username, password: authForm.password, invite_code: authForm.invite_code
+            });
+            setToken(res.data.token);
+            currentUser.value = res.data.user;
+            authed.value = true;
+            authForm.password = '';
+            authForm.invite_code = '';
+            await loadAll();
+            if (currentUser.value && currentUser.value.is_admin) await loadAdmin();
+          } catch (e) {
+            ElementPlus.ElMessage.error('注册失败: ' + (e.response?.data?.detail || e.message));
+          } finally {
+            authLoading.value = false;
+          }
+        };
+
+        const doLogout = () => {
+          setToken('');
+          authed.value = false;
+          currentUser.value = null;
+          ElementPlus.ElMessage.success('已退出登录');
+        };
+
+        const admin = reactive({ inviteCodes: [], users: [], newUsername: '', newPassword: '' });
+
+        const loadAdmin = async () => {
+          try {
+            const [codes, users] = await Promise.all([
+              api.get('/api/admin/invite-codes'),
+              api.get('/api/admin/users')
+            ]);
+            admin.inviteCodes = codes.data.codes || [];
+            admin.users = users.data.users || [];
+          } catch (e) {
+            console.error('load admin failed', e);
+          }
+        };
+
+        const createInviteCodes = async () => {
+          try {
+            const res = await api.post('/api/admin/invite-codes', { count: 1 });
+            const code = (res.data.codes || [])[0] || '';
+            ElementPlus.ElMessage.success('已新增邀请码：' + code);
+            await loadAdmin();
+          } catch (e) {
+            ElementPlus.ElMessage.error('新增失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const deleteInviteCode = async (code) => {
+          if (!confirm('确认删除此邀请码？删除后不可恢复。')) return;
+          try {
+            await api.delete('/api/admin/invite-codes/' + encodeURIComponent(code) + '/delete');
+            ElementPlus.ElMessage.success('已删除邀请码');
+            await loadAdmin();
+          } catch (e) {
+            ElementPlus.ElMessage.error('删除失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const createUser = async () => {
+          if (!admin.newUsername || !admin.newPassword) {
+            ElementPlus.ElMessage.warning('请输入用户名和密码');
+            return;
+          }
+          try {
+            await api.post('/api/admin/users', { username: admin.newUsername, password: admin.newPassword });
+            ElementPlus.ElMessage.success('已创建用户');
+            admin.newUsername = ''; admin.newPassword = '';
+            await loadAdmin();
+          } catch (e) {
+            ElementPlus.ElMessage.error('创建失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const deleteUser = async (uid) => {
+          if (!confirm('确认删除该用户及其全部数据？')) return;
+          try {
+            await api.delete('/api/admin/users/' + uid);
+            ElementPlus.ElMessage.success('已删除');
+            await loadAdmin();
+          } catch (e) {
+            ElementPlus.ElMessage.error('删除失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const sessionTag = computed(() => {
+          if (status.state_conflict) return { type: 'warning', text: '登录态冲突：与他人账号相同' };
+          if (status.state_file_exists) return { type: 'success', text: '登录态已就绪' };
+          return { type: 'danger', text: '未检测到登录态' };
+        });
+
+        const totalContactCount = computed(() => contacts.value.length);
+        const selectedFriendCount = computed(() => contacts.value.filter(c => c.selected).length);
+        const sparkFriendCount = computed(() => contacts.value.filter(c => (c.spark_days || 0) > 0).length);
+
+        const filteredContacts = computed(() => {
+          const kw = searchKeyword.value.trim().toLowerCase();
+          if (!kw) return contacts.value;
+          return contacts.value.filter(c => 
+            (c.nickname && c.nickname.toLowerCase().includes(kw)) ||
+            (String(c.spark_days || '').includes(kw))
+          );
+        });
+
+        const loadStatus = async () => {
+          try {
+            const res = await api.get('/api/status');
+            status.running = res.data.running;
+            status.state_file_exists = res.data.state_file_exists;
+            status.state_conflict = res.data.state_conflict || null;
+            status.douyin_account = res.data.douyin_account || {};
+          } catch (e) {
+            console.error('Failed to load status', e);
+          }
+        };
+
+        const loadConfig = async () => {
+          try {
+            const res = await api.get('/api/config');
+            Object.assign(config, res.data);
+            messagesText.value = (res.data.messages || []).join('\n');
+          } catch (e) {
+            console.error('Failed to load config', e);
+          }
+        };
+
+        const loadLedger = async () => {
+          try {
+            const res = await api.get('/api/ledger');
+            const list = res.data.contacts || res.data.entries || [];
+            contacts.value = list.map(item => ({
+              display_name: item.display_name || item.nickname || '',
+              nickname: item.nickname || item.display_name || '',
+              spark_days: Number(item.spark_days || item.streak_days || 0),
+              streak_days: Number(item.streak_days || item.spark_days || 0),
+              selected: Boolean(item.selected),
+              last_status: item.last_status || (item.last_sent_at ? 'success' : 'pending'),
+              last_sent_at: item.last_sent_at || ''
+            }));
+            if (res.data.last_run) {
+              lastRunInfo.time = res.data.last_run.time || '';
+              lastRunInfo.summary = res.data.last_run.summary || '';
+              lastRunInfo.success = res.data.last_run.success !== false;
+            }
+          } catch (e) {
+            console.error('Failed to load ledger', e);
+          }
+        };
+
+        const fetchLogs = async () => {
+          try {
+            const res = await api.get('/api/logs');
+            logsContent.value = res.data.logs || '';
+            nextTick(() => {
+              const el = document.getElementById('terminal-view');
+              if (el) el.scrollTop = el.scrollHeight;
+            });
+          } catch (e) {
+            console.error('Failed to fetch logs', e);
+          }
+        };
+
+        const clearLogs = () => {
+          logsContent.value = '';
+        };
+
+        const loadAll = async () => {
+          await Promise.all([loadStatus(), loadConfig(), loadLedger(), fetchLogs()]);
+        };
+
+        const runStreak = async (dryRun = false) => {
+          if (selectedFriendCount.value === 0) {
+            ElementPlus.ElMessage.warning('⚠️ 您尚未勾选任何好友！请在「好友与消息」中勾选好友后再执行。');
+            tab.value = 'friends';
+            return;
+          }
+          try {
+            ElementPlus.ElMessage.info(dryRun ? '正在以模拟演练模式启动...' : '正在启动续火花流程...');
+            const res = await api.post('/api/run', { dry_run: dryRun });
+            if (res.data.ok) {
+              ElementPlus.ElMessage.success('任务已成功触发并在后台运行！');
+              tab.value = 'logs';
+              loadAll();
+            } else {
+              ElementPlus.ElMessage.error(res.data.message || '启动失败');
+            }
+          } catch (e) {
+            ElementPlus.ElMessage.error('触发失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const resetRunningState = async () => {
+          try {
+            const res = await api.post('/api/reset-running');
+            if (res.data.ok) {
+              ElementPlus.ElMessage.success('运行状态已强制重置！');
+              await loadAll();
+            }
+          } catch (e) {
+            ElementPlus.ElMessage.error('重置失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const syncContacts = async () => {
+          // 检查登录态是否存在
+          if (!status.state_file_exists) {
+            ElementPlus.ElMessage.warning('⚠️ 尚未上传登录态 state.json，请先在「凭证管理」页面上传！');
+            tab.value = 'credentials';
+            return;
+          }
+          // 检查是否与其他用户登录态冲突
+          if (status.state_conflict) {
+            ElementPlus.ElMessage.error(
+              `⚠️ 您的登录态与用户「${status.state_conflict}」使用了同一个抖音账号！同步的联系人会互相混淆。请在「凭证管理」页面重新上传您自己的 state.json。`
+            );
+            tab.value = 'credentials';
+            return;
+          }
+          // 展示当前登录态绑定的抖音账号标识，提醒用户确认
+          const acct = status.douyin_account || {};
+          const acctLabel = acct.has_state
+            ? `UID: ${acct.uid_tt || '未知'}  Session: ${(acct.sessionid_prefix || '') + '…'}`
+            : '未知';
+          try {
+            await ElementPlus.ElMessageBox.confirm(
+              `即将使用当前登录态同步联系人。\n\n当前登录态绑定的抖音账号标识：\n${acctLabel}\n\n请确认此账号是您本人的抖音账号，若与他人相同说明上传了错误的登录态文件，同步的将是对方的联系人！`,
+              '确认同步联系人',
+              { confirmButtonText: '确认同步', cancelButtonText: '取消', type: 'warning' }
+            );
+          } catch {
+            return; // 用户点取消
+          }
+
+          syncing.value = true;
+          try {
+            ElementPlus.ElMessage.info('🚀 正在启动后台同步联系人列表（预计 10~20 秒）...');
+            await api.post('/api/sync');
+            
+            let checks = 0;
+            const timer = setInterval(async () => {
+              checks++;
+              try {
+                const resLedger = await api.get('/api/ledger');
+                const isFetching = resLedger.data.fetching;
+                if (!isFetching || checks >= 25) {
+                  clearInterval(timer);
+                  syncing.value = false;
+                  await loadLedger();
+                  const total = contacts.value.length;
+                  const sparks = contacts.value.filter(c => (c.spark_days || 0) > 0).length;
+                  if (total > 0) {
+                    ElementPlus.ElMessage.success(`🎉 同步完成！已获取 ${total} 位好友，其中 ${sparks} 位带有火花！`);
+                  } else {
+                    ElementPlus.ElMessage.warning('未能读取到联系人，请确认已上传登录凭证 state.json。');
+                  }
+                }
+              } catch (err) {
+                clearInterval(timer);
+                syncing.value = false;
+              }
+            }, 1500);
+          } catch (e) {
+            syncing.value = false;
+            ElementPlus.ElMessage.error('同步请求失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const autoSelectSparkFriends = () => {
+          let count = 0;
+          contacts.value.forEach(c => {
+            if ((c.spark_days || 0) > 0) {
+              c.selected = true;
+              count++;
+            }
+          });
+          ElementPlus.ElMessage.success(`已自动勾选 ${count} 位火花好友，请点击“保存勾选配置”！`);
+        };
+
+        const clearSelectedFriends = () => {
+          contacts.value.forEach(c => c.selected = false);
+          ElementPlus.ElMessage.info('已清空全部勾选，请点击“保存勾选配置”生效。');
+        };
+
+        const saveLedgerSelection = async () => {
+          savingLedger.value = true;
+          try {
+            const selectedNames = contacts.value.filter(c => c.selected).map(c => c.display_name || c.nickname);
+            const res = await api.post('/api/ledger/selection', { selected_names: selectedNames });
+            if (res.data.ok) {
+              ElementPlus.ElMessage.success(`好友勾选配置已成功保存！当前生效勾选 ${selectedNames.length} 人`);
+              await loadLedger();
+            }
+          } catch (e) {
+            ElementPlus.ElMessage.error('保存失败: ' + (e.response?.data?.detail || e.message));
+          } finally {
+            savingLedger.value = false;
+          }
+        };
+
+        const saveConfigForm = async () => {
+          savingConfig.value = true;
+          try {
+            const msgs = messagesText.value.split('\n').map(s => s.trim()).filter(Boolean);
+            config.messages = msgs.length > 0 ? msgs : ['🔥 续火花'];
+            const res = await api.post('/api/config', config);
+            if (res.data.ok) {
+              ElementPlus.ElMessage.success('定时与风控设置已保存！');
+            }
+          } catch (e) {
+            ElementPlus.ElMessage.error('保存失败: ' + (e.response?.data?.detail || e.message));
+          } finally {
+            savingConfig.value = false;
+          }
+        };
+
+        const handleFileUpload = async (event) => {
+          const file = event.target.files[0];
+          if (!file) return;
+          // 清空 input 以便重复上传同一文件也能触发 change
+          event.target.value = '';
+          const formData = new FormData();
+          formData.append('file', file);
+          try {
+            ElementPlus.ElMessage.info('正在上传通行证凭据...');
+            const res = await api.post('/api/upload-state', formData);
+            if (res.data.ok) {
+              await loadStatus();
+              if (res.data.warning) {
+                ElementPlus.ElMessageBox.alert(
+                  `state.json 已上传，但检测到您的登录态与用户「${res.data.warning}」使用了同一个抖音账号！\n\n两个账号不能共用同一个抖音登录态，同步的联系人会互相混淆。\n\n请在电脑端用您自己的抖音账号扫码提取 state.json 后重新上传。`,
+                  '⚠️ 登录态冲突警告',
+                  { confirmButtonText: '我知道了', type: 'warning' }
+                );
+              } else {
+                ElementPlus.ElMessage.success('state.json 通行证凭证已成功上传并就绪！');
+              }
+            }
+          } catch (e) {
+            ElementPlus.ElMessage.error('上传失败: ' + (e.response?.data?.detail || e.message));
+          }
+        };
+
+        const showTokenDialog = () => {
+          tokenInput.value = getToken();
+          tokenDialogVisible.value = true;
+        };
+
+        const saveToken = () => {
+          if (tokenInput.value.trim()) {
+            setToken(tokenInput.value.trim());
+            ElementPlus.ElMessage.success('安全令牌已更新！');
+            tokenDialogVisible.value = false;
+            loadAll();
+          }
+        };
+
+        onMounted(async () => {
+          await checkAuth();
+          if (authed.value) {
+            await loadAll();
+            if (currentUser.value && currentUser.value.is_admin) await loadAdmin();
+            setInterval(loadStatus, 10000);
+          }
+        });
+
+        return {
+          tab,
+          navItems,
+          status,
+          config,
+          messagesText,
+          contacts,
+          lastRunInfo,
+          sessionTag,
+          totalContactCount,
+          selectedFriendCount,
+          sparkFriendCount,
+          filteredContacts,
+          searchKeyword,
+          logsContent,
+          syncing,
+          savingLedger,
+          savingConfig,
+          tokenDialogVisible,
+          tokenInput,
+          ICONS,
+          loadAll,
+          runStreak,
+          resetRunningState,
+          syncContacts,
+          autoSelectSparkFriends,
+          clearSelectedFriends,
+          saveLedgerSelection,
+          saveConfigForm,
+          fetchLogs,
+          clearLogs,
+          handleFileUpload,
+          showTokenDialog,
+          saveToken,
+          authed,
+          currentUser,
+          authMode,
+          authForm,
+          authLoading,
+          admin,
+          visibleNavItems,
+          checkAuth,
+          doLogin,
+          doRegister,
+          doLogout,
+          loadAdmin,
+          createInviteCodes,
+          deleteInviteCode,
+          createUser,
+          deleteUser
+        };
+      }
+    });
+
+    app.use(ElementPlus);
+    app.mount('#app');
+  </script>
+</body>
+</html>
