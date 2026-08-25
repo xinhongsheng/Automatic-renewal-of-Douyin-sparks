@@ -32,8 +32,6 @@ _COMMON_ARGS = [
     "--disable-dev-shm-usage",
     "--disable-gpu",
     "--disable-blink-features=AutomationControlled",
-    "--disable-web-security",
-    "--disable-features=IsolateOrigins,site-per-process",
 ]
 
 

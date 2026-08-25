@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import os
-
 import shutil
 import sys
 import time
@@ -32,40 +31,6 @@ def _global_except_handler(exc_type, exc_value, exc_traceback):
     print(f"{exc_type}: {exc_value}")
     input("\n按回车退出...")
 sys.excepthook = _global_except_handler
-# ==========================================
-
-def main():
-    # playwright导入放在函数里面，推迟加载
-    from playwright.sync_api import sync_playwright
-
-    print(f"程序工作目录：{APP_DIR}")
-    browser_path_env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-    print(f"指定浏览器目录：{browser_path_env}")
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False)
-        context = browser.new_context()
-        page = context.new_page()
-
-        page.goto("https://www.douyin.com/")
-        print("浏览器已打开，请扫码登录抖音网页版，等待头像出现...")
-        # 等待登录头像，最多2分钟
-        page.wait_for_selector("[data-e2e='header-avatar']", timeout=120000)
-        print("✅登录检测成功，正在提取Cookie")
-
-        cookies = context.cookies()
-        save_data = {"cookies": cookies}
-
-        # 输出 state.json 到exe当前目录
-        output_file = os.path.join(APP_DIR, "state.json")
-        with open(output_file, "w", encoding="utf-8") as fp:
-            json.dump(save_data, fp, ensure_ascii=False, indent=2)
-
-        print(f"✅已生成文件：{output_file}")
-        context.close()
-        browser.close()
-
-
 
 # 确保在 Windows 控制台下输出 emoji 与特殊字符不崩溃
 if hasattr(sys.stdout, "reconfigure"):
@@ -96,6 +61,9 @@ def print_banner():
 def main():
     print_banner()
     DATA_STATE.parent.mkdir(parents=True, exist_ok=True)
+
+    print(f"程序工作目录：{APP_DIR}")
+    print(f"指定浏览器目录：{os.environ.get('PLAYWRIGHT_BROWSERS_PATH')}")
 
     print("[*] 正在启动本地浏览器，请稍候...")
     with sync_playwright() as p:
@@ -159,7 +127,8 @@ def main():
             browser.close()
             sys.exit(1)
 
-# 在你的脚本最后也要加上，防止运行完一闪而过
-input("\n>>>程序执行完毕，按回车关闭窗口<<<")
+
 if __name__ == "__main__":
     main()
+    # 防止运行完一闪而过
+    input("\n>>>程序执行完毕，按回车关闭窗口<<<")

@@ -34,61 +34,70 @@ def load_runtime(user_dir: Path = DATA_DIR) -> dict:
     return rt
 
 
+def _save_locked(user_dir: Path, rt: dict) -> None:
+    """写入 runtime 文件（调用方须已持有 _lock）。"""
+    path = user_dir / "runtime.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(rt, ensure_ascii=False, indent=2), encoding="utf-8")
+
 def _save(user_dir: Path, rt: dict) -> None:
     with _lock:
-        path = user_dir / "runtime.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(rt, ensure_ascii=False, indent=2), encoding="utf-8")
+        _save_locked(user_dir, rt)
 
 
 def set_running(user_dir: Path, value: bool) -> None:
-    rt = load_runtime(user_dir)
-    rt["running"] = bool(value)
-    _save(user_dir, rt)
+    with _lock:
+        rt = load_runtime(user_dir)
+        rt["running"] = bool(value)
+        _save_locked(user_dir, rt)
 
 
 def record_run(user_dir: Path, result: dict) -> None:
-    rt = load_runtime(user_dir)
-    rt["last_run"] = result
-    history = rt.get("history", [])
-    history.insert(0, result)
-    rt["history"] = history[:30]
+    with _lock:
+        rt = load_runtime(user_dir)
+        rt["last_run"] = result
+        history = rt.get("history", [])
+        history.insert(0, result)
+        rt["history"] = history[:30]
 
-    if result.get("logged_out"):
-        rt["session_status"] = "expired"
-    elif result.get("ok") and not result.get("failed"):
-        rt["session_status"] = "ok"
-    elif result.get("ok"):
-        rt["session_status"] = "partial"
-    elif not result.get("failed"):
-        rt["session_status"] = "ok"
-    else:
-        rt["session_status"] = "failed"
-    _save(user_dir, rt)
+        if result.get("logged_out"):
+            rt["session_status"] = "expired"
+        elif result.get("ok") and not result.get("failed"):
+            rt["session_status"] = "ok"
+        elif result.get("ok"):
+            rt["session_status"] = "partial"
+        elif not result.get("failed"):
+            rt["session_status"] = "ok"
+        else:
+            rt["session_status"] = "failed"
+        _save_locked(user_dir, rt)
 
 
 def record_contacts(user_dir: Path, data: dict) -> None:
-    rt = load_runtime(user_dir)
-    rt["contacts"] = data.get("names", [])
-    rt["contacts_at"] = data.get("at")
-    rt["contacts_error"] = data.get("error")
-    _save(user_dir, rt)
+    with _lock:
+        rt = load_runtime(user_dir)
+        rt["contacts"] = data.get("names", [])
+        rt["contacts_at"] = data.get("at")
+        rt["contacts_error"] = data.get("error")
+        _save_locked(user_dir, rt)
 
 
 def update_runtime(user_dir: Path = DATA_DIR, **fields) -> None:
-    rt = load_runtime(user_dir)
-    rt.update(fields)
-    _save(user_dir, rt)
+    with _lock:
+        rt = load_runtime(user_dir)
+        rt.update(fields)
+        _save_locked(user_dir, rt)
 
 
 def record_harvest(user_dir: Path, harvest_last: dict | None) -> None:
     """持久化最近一次 creator 采集摘要，服务重启后不丢（台账数据本身持久化不受影响）。"""
-    rt = load_runtime(user_dir)
-    if harvest_last is None:
-        rt.pop("harvest_last", None)
-    else:
-        rt["harvest_last"] = harvest_last
-    _save(user_dir, rt)
+    with _lock:
+        rt = load_runtime(user_dir)
+        if harvest_last is None:
+            rt.pop("harvest_last", None)
+        else:
+            rt["harvest_last"] = harvest_last
+        _save_locked(user_dir, rt)
 
 
 def load_harvest_last(user_dir: Path = DATA_DIR) -> dict | None:

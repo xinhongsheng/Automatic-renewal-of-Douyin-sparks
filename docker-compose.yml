@@ -10,7 +10,11 @@ services:
     environment:
       - PORT=8000
       - HOST=0.0.0.0
-      - AUTH_TOKEN=spark_secret_token_change_me
       - TZ=Asia/Shanghai
+      # AUTH_TOKEN 已废弃，认证改为用户名密码登录 + 邀请码注册
+      # 如需设置管理员初始密码，请使用 ADMIN_USERNAME 和 ADMIN_PASSWORD 环境变量
+      - ADMIN_USERNAME=admin
+      # 首次启动时自动创建管理员，密码从 ADMIN_PASSWORD 读取或随机生成
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
     volumes:
       - ./data:/app/data

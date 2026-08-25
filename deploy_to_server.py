@@ -89,7 +89,9 @@ def main():
     try:
         import paramiko
         ssh = paramiko.SSHClient()
-        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        # 使用 WarningPolicy 而非 AutoAddPolicy，首次连接时提示但不拒绝
+        ssh.set_missing_host_key_policy(paramiko.WarningPolicy())
+
         ssh.connect(
             hostname=server_ip,
             port=server_port,
@@ -97,7 +99,9 @@ def main():
             password=password,
             timeout=15,
             banner_timeout=15,
-            auth_timeout=15
+            auth_timeout=15,
+            allow_agent=False,
+            look_for_keys=False,
         )
         print("[✓] SSH 连接成功！\n")
 

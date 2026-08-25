@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from core import auth, automation, ledger, scheduler, worker
+from core.worker import cleanup_user as cleanup_worker_user
 from core.config import DATA_DIR, DEFAULT_CONFIG, load_config, save_config, user_data_dir
 from core.harvester import creator_map
 from core.runtime import (
@@ -133,7 +134,14 @@ def _schedule_retry(uid: str, result: dict) -> None:
     today = datetime.now().date().isoformat()
     if rt.get("retry_date") != today:
         update_runtime(udir, retry_date=today)
-        scheduler.schedule_retry(uid, lambda: _start_run(uid, False, failed_names))
+        def _safe_retry():
+            try:
+                _start_run(uid, False, failed_names)
+            except HTTPException as e:
+                logger.warning("[%s] 重试发送失败：%s", uid, e.detail)
+            except Exception as e:
+                logger.error("[%s] 重试发送异常：%s", uid, e)
+        scheduler.schedule_retry(uid, _safe_retry)
 
 
 def _start_fetch_contacts(uid: str) -> None:
@@ -472,6 +480,7 @@ def admin_create_user(body: dict = Body(...), _: dict = Depends(require_admin)) 
 def admin_delete_user(uid: str, _: dict = Depends(require_admin)) -> dict:
     auth.delete_user(uid)
     shutil.rmtree(user_data_dir(uid), ignore_errors=True)
+    worker.cleanup_user(uid)
     return {"ok": True}
 
 
@@ -634,8 +643,18 @@ def api_ledger_save(body: LedgerBody, uid: str = Depends(get_current_uid)) -> di
 
 
 @app.put("/api/config")
+def api_config_save_put(body: dict = Body(...), uid: str = Depends(get_current_uid)) -> dict:
+    """PUT /api/config：保存配置。"""
+    return _do_config_save(body, uid)
+
+
 @app.post("/api/config")
-def api_config_save(body: dict = Body(...), uid: str = Depends(get_current_uid)) -> dict:
+def api_config_save_post(body: dict = Body(...), uid: str = Depends(get_current_uid)) -> dict:
+    """POST /api/config：保存配置（兼容前端两种请求方式）。"""
+    return _do_config_save(body, uid)
+
+
+def _do_config_save(body: dict, uid: str) -> dict:
     udir = user_data_dir(uid)
     try:
         raw_cfg = body.get("config") if isinstance(body, dict) and "config" in body and isinstance(body["config"], dict) else body

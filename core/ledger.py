@@ -76,13 +76,17 @@ def load_ledger(user_dir: Path = DATA_DIR) -> list[dict]:
     return entries
 
 
+def _save_locked(user_dir: Path, entries: list[dict]) -> None:
+    """写入台账文件（调用方须已持有 _lock）。"""
+    path = user_dir / "ledger.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
 def _save(user_dir: Path, entries: list[dict]) -> None:
     with _lock:
-        path = user_dir / "ledger.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        _save_locked(user_dir, entries)
 
 
 def _upsert(entries: list[dict], entry: dict) -> dict:
@@ -116,53 +120,54 @@ def merge_consumer_contacts(user_dir: Path, contacts: list[dict]) -> dict:
 
     返回 {"added", "updated", "removed", "total"} 统计。
     """
-    entries = load_ledger(user_dir)
-    added = 0
-    updated = 0
-    synced_names: set[str] = set()
-    for c in contacts or []:
-        name = str(c.get("name", "")).strip()
-        if not name:
-            continue
-        synced_names.add(name)
-        exists = any(e.get("display_name") == name for e in entries)
-        e = _upsert(entries, {
-            "display_name": name,
-            "streak_days": _parse_streak(c.get("streak")),
-            "has_conversation": True,
-            "channel": "consumer",
-        })
-        e.setdefault("source", {})["consumer"] = True
-        # creator 侧已确认且两侧名字一致 → 置信度升级 high
-        if e.get("source", {}).get("creator") and e.get("nickname") == name:
-            e["join_confidence"] = "high"
-        if exists:
-            updated += 1
-        else:
-            added += 1
+    with _lock:
+        entries = load_ledger(user_dir)
+        added = 0
+        updated = 0
+        synced_names: set[str] = set()
+        for c in contacts or []:
+            name = str(c.get("name", "")).strip()
+            if not name:
+                continue
+            synced_names.add(name)
+            exists = any(e.get("display_name") == name for e in entries)
+            e = _upsert(entries, {
+                "display_name": name,
+                "streak_days": _parse_streak(c.get("streak")),
+                "has_conversation": True,
+                "channel": "consumer",
+            })
+            e.setdefault("source", {})["consumer"] = True
+            # creator 侧已确认且两侧名字一致 → 置信度升级 high
+            if e.get("source", {}).get("creator") and e.get("nickname") == name:
+                e["join_confidence"] = "high"
+            if exists:
+                updated += 1
+            else:
+                added += 1
 
-    # 全量覆盖清理：不在本次同步列表中的旧联系人
-    removed = 0
-    surviving: list[dict] = []
-    for e in entries:
-        name = e.get("display_name", "")
-        if name in synced_names:
-            surviving.append(e)
-            continue
-        src = e.get("source", {})
-        has_creator = src.get("creator", False)
-        if has_creator:
-            # 有 creator 采集数据 → 保留，但标记会话消失
-            e["has_conversation"] = False
-            surviving.append(e)
-        else:
-            # 纯 consumer 来源 → 直接删除，不留残留
-            removed += 1
-    entries = surviving
+        # 全量覆盖清理：不在本次同步列表中的旧联系人
+        removed = 0
+        surviving: list[dict] = []
+        for e in entries:
+            name = e.get("display_name", "")
+            if name in synced_names:
+                surviving.append(e)
+                continue
+            src = e.get("source", {})
+            has_creator = src.get("creator", False)
+            if has_creator:
+                # 有 creator 采集数据 → 保留，但标记会话消失
+                e["has_conversation"] = False
+                surviving.append(e)
+            else:
+                # 纯 consumer 来源 → 直接删除，不留残留
+                removed += 1
+        entries = surviving
 
-    if added or updated or removed:
-        _save(user_dir, entries)
-    return {"added": added, "updated": updated, "removed": removed, "total": len(entries)}
+        if added or updated or removed:
+            _save_locked(user_dir, entries)
+        return {"added": added, "updated": updated, "removed": removed, "total": len(entries)}
 
 
 def import_config_friends(user_dir: Path, friends: list[str]) -> dict:
@@ -172,28 +177,29 @@ def import_config_friends(user_dir: Path, friends: list[str]) -> dict:
     - 不存在条目：新增并 selected=True
     返回 {"added", "selected"}。
     """
-    entries = load_ledger(user_dir)
-    by_name = {e.get("display_name"): e for e in entries}
-    added = 0
-    selected = 0
-    for name in friends or []:
-        name = str(name).strip()
-        if not name:
-            continue
-        if name in by_name:
-            if not by_name[name].get("selected"):
-                by_name[name]["selected"] = True
-                selected += 1
-        else:
-            entries.append({
-                **_default_entry(name),
-                "has_conversation": False,
-                "selected": True,
-            })
-            by_name[name] = entries[-1]
-            added += 1
-    if added or selected:
-        _save(user_dir, entries)
+    with _lock:
+        entries = load_ledger(user_dir)
+        by_name = {e.get("display_name"): e for e in entries}
+        added = 0
+        selected = 0
+        for name in friends or []:
+            name = str(name).strip()
+            if not name:
+                continue
+            if name in by_name:
+                if not by_name[name].get("selected"):
+                    by_name[name]["selected"] = True
+                    selected += 1
+            else:
+                entries.append({
+                    **_default_entry(name),
+                    "has_conversation": False,
+                    "selected": True,
+                })
+                by_name[name] = entries[-1]
+                added += 1
+        if added or selected:
+            _save_locked(user_dir, entries)
     return {"added": added, "selected": selected}
 
 
@@ -208,96 +214,97 @@ def merge_creator_map(user_dir: Path, mapping: dict) -> dict:
     - 否则新建条目：display_name=nickname（假定）、confidence=low、channel=creator
     返回 {"joined", "added", "updated", "total"}。
     """
-    entries = load_ledger(user_dir)
-    by_display = {e.get("display_name"): e for e in entries}
-    # 归一化匹配：consumer 显示名可能含 NBSP（U+00A0），creator 昵称是普通空格。
-    # 用「归一化名 → 条目列表」保留同名全部候选，避免 stub 覆盖真实条目。
-    by_display_norm: dict[str, list[dict]] = {}
-    for e in entries:
-        by_display_norm.setdefault(_norm_ws(e.get("display_name")), []).append(e)
+    with _lock:
+        entries = load_ledger(user_dir)
+        by_display = {e.get("display_name"): e for e in entries}
+        # 归一化匹配：consumer 显示名可能含 NBSP（U+00A0），creator 昵称是普通空格。
+        # 用「归一化名 → 条目列表」保留同名全部候选，避免 stub 覆盖真实条目。
+        by_display_norm: dict[str, list[dict]] = {}
+        for e in entries:
+            by_display_norm.setdefault(_norm_ws(e.get("display_name")), []).append(e)
 
-    def _pick_target(exact, by_sid, norm_list):
-        """从候选条目里择优：优先有 consumer 数据（会话/勾选/历史发送）的真实条目，避免命中孤立 stub。"""
-        seen: list[dict] = []
-        for c in ([exact, by_sid] + (norm_list or [])):
-            if c is not None and c not in seen:
-                seen.append(c)
-        if not seen:
-            return None
-        for c in seen:
-            if (
-                c.get("has_conversation")
-                or c.get("source", {}).get("consumer")
-                or c.get("last_sent_at")
-            ):
-                return c
-        return seen[0]
-
-    joined = added = updated = 0
-    for sid, info in (mapping or {}).items():
-        sid = str(sid).strip()
-        if not sid:
-            continue
-        nick = str(info.get("nickname", "")).strip()
-        uid = str(info.get("user_id", ""))
-        target = _pick_target(
-            by_display.get(nick),
-            by_display.get(sid),
-            by_display_norm.get(nick),
-        )
-        if target is not None:
-            changed = False
-            if target.get("short_id") != sid:
-                target["short_id"] = sid
-                changed = True
-            if target.get("nickname") != nick:
-                target["nickname"] = nick
-                changed = True
-            if target.get("user_id") != uid:
-                target["user_id"] = uid
-                changed = True
-            src = target.setdefault("source", {})
-            # 旧 schema 数据恢复：有会话即视为 consumer 侧出现过
-            if target.get("has_conversation") and not src.get("consumer"):
-                src["consumer"] = True
-            if not src.get("creator"):
-                src["creator"] = True
-                changed = True
-            # high 需两侧确认：display_name 已在 consumer 页出现 且 == nickname（或 == short_id）
-            if target.get("join_confidence") != "high" and src.get("consumer"):
-                target["join_confidence"] = "high"
-                changed = True
-            if target.get("has_conversation") and target.get("channel") != "consumer":
-                target["channel"] = "consumer"
-                changed = True
-            if changed:
-                updated += 1
-            joined += 1
-            # 清理同 short_id 的孤立 stub（creator-only 无会话/未发送的条目，被真实 join 后删除）
-            target_idx = entries.index(target)
-            for i in range(len(entries) - 1, -1, -1):
-                e = entries[i]
+        def _pick_target(exact, by_sid, norm_list):
+            """从候选条目里择优：优先有 consumer 数据（会话/勾选/历史发送）的真实条目，避免命中孤立 stub。"""
+            seen: list[dict] = []
+            for c in ([exact, by_sid] + (norm_list or [])):
+                if c is not None and c not in seen:
+                    seen.append(c)
+            if not seen:
+                return None
+            for c in seen:
                 if (
-                    i != target_idx
-                    and e.get("short_id") == sid
-                    and not e.get("has_conversation")
-                    and not e.get("last_sent_at")
+                    c.get("has_conversation")
+                    or c.get("source", {}).get("consumer")
+                    or c.get("last_sent_at")
                 ):
-                    del entries[i]
-        else:
-            entries.append({
-                **_default_entry(nick),
-                "nickname": nick,
-                "short_id": sid,
-                "user_id": uid,
-                "source": {"creator": True, "consumer": False},
-                "join_confidence": "low",
-                "channel": "creator",
-            })
-            by_display[nick] = entries[-1]
-            added += 1
-    if added or updated:
-        _save(user_dir, entries)
+                    return c
+            return seen[0]
+
+        joined = added = updated = 0
+        for sid, info in (mapping or {}).items():
+            sid = str(sid).strip()
+            if not sid:
+                continue
+            nick = str(info.get("nickname", "")).strip()
+            uid = str(info.get("user_id", ""))
+            target = _pick_target(
+                by_display.get(nick),
+                by_display.get(sid),
+                by_display_norm.get(nick),
+            )
+            if target is not None:
+                changed = False
+                if target.get("short_id") != sid:
+                    target["short_id"] = sid
+                    changed = True
+                if target.get("nickname") != nick:
+                    target["nickname"] = nick
+                    changed = True
+                if target.get("user_id") != uid:
+                    target["user_id"] = uid
+                    changed = True
+                src = target.setdefault("source", {})
+                # 旧 schema 数据恢复：有会话即视为 consumer 侧出现过
+                if target.get("has_conversation") and not src.get("consumer"):
+                    src["consumer"] = True
+                if not src.get("creator"):
+                    src["creator"] = True
+                    changed = True
+                # high 需两侧确认：display_name 已在 consumer 页出现 且 == nickname（或 == short_id）
+                if target.get("join_confidence") != "high" and src.get("consumer"):
+                    target["join_confidence"] = "high"
+                    changed = True
+                if target.get("has_conversation") and target.get("channel") != "consumer":
+                    target["channel"] = "consumer"
+                    changed = True
+                if changed:
+                    updated += 1
+                joined += 1
+                # 清理同 short_id 的孤立 stub（creator-only 无会话/未发送的条目，被真实 join 后删除）
+                target_idx = entries.index(target)
+                for i in range(len(entries) - 1, -1, -1):
+                    e = entries[i]
+                    if (
+                        i != target_idx
+                        and e.get("short_id") == sid
+                        and not e.get("has_conversation")
+                        and not e.get("last_sent_at")
+                    ):
+                        del entries[i]
+            else:
+                entries.append({
+                    **_default_entry(nick),
+                    "nickname": nick,
+                    "short_id": sid,
+                    "user_id": uid,
+                    "source": {"creator": True, "consumer": False},
+                    "join_confidence": "low",
+                    "channel": "creator",
+                })
+                by_display[nick] = entries[-1]
+                added += 1
+        if added or updated:
+            _save_locked(user_dir, entries)
     return {"joined": joined, "added": added, "updated": updated, "total": len(entries)}
 
 
@@ -307,15 +314,16 @@ def confirm_join(user_dir: Path, display_name: str) -> None:
     标记 source.consumer=true、channel=consumer；若 nickname == display_name（两侧名字一致）
     → join_confidence 升级为 high。
     """
-    entries = load_ledger(user_dir)
-    for e in entries:
-        if e.get("display_name") == display_name:
-            e.setdefault("source", {})["consumer"] = True
-            e["channel"] = "consumer"
-            if e.get("nickname") and e["nickname"] == display_name:
-                e["join_confidence"] = "high"
-            break
-    _save(user_dir, entries)
+    with _lock:
+        entries = load_ledger(user_dir)
+        for e in entries:
+            if e.get("display_name") == display_name:
+                e.setdefault("source", {})["consumer"] = True
+                e["channel"] = "consumer"
+                if e.get("nickname") and e["nickname"] == display_name:
+                    e["join_confidence"] = "high"
+                break
+        _save_locked(user_dir, entries)
 
 
 def set_selected(user_dir: Path, entries_in: list[dict]) -> dict:
@@ -326,36 +334,37 @@ def set_selected(user_dir: Path, entries_in: list[dict]) -> dict:
     取消勾选时清空 selected_order。
     返回 {"updated", "added"}。
     """
-    entries = load_ledger(user_dir)
-    by_name = {e.get("display_name"): e for e in entries}
-    updated = 0
-    added = 0
-    for it in entries_in:
-        name = str(it.get("display_name", "")).strip()
-        sel = bool(it.get("selected"))
-        order = it.get("selected_order")
-        if not name:
-            continue
-        if name in by_name:
-            e = by_name[name]
-            if bool(e.get("selected")) != sel:
-                e["selected"] = sel
-                updated += 1
-            new_order = order if sel else None
-            if e.get("selected_order") != new_order:
-                e["selected_order"] = new_order
-                updated += 1
-        else:
-            entries.append({
-                **_default_entry(name),
-                "has_conversation": False,
-                "selected": sel,
-                "selected_order": order if sel else None,
-            })
-            by_name[name] = entries[-1]
-            added += 1
-    if updated or added:
-        _save(user_dir, entries)
+    with _lock:
+        entries = load_ledger(user_dir)
+        by_name = {e.get("display_name"): e for e in entries}
+        updated = 0
+        added = 0
+        for it in entries_in:
+            name = str(it.get("display_name", "")).strip()
+            sel = bool(it.get("selected"))
+            order = it.get("selected_order")
+            if not name:
+                continue
+            if name in by_name:
+                e = by_name[name]
+                if bool(e.get("selected")) != sel:
+                    e["selected"] = sel
+                    updated += 1
+                new_order = order if sel else None
+                if e.get("selected_order") != new_order:
+                    e["selected_order"] = new_order
+                    updated += 1
+            else:
+                entries.append({
+                    **_default_entry(name),
+                    "has_conversation": False,
+                    "selected": sel,
+                    "selected_order": order if sel else None,
+                })
+                by_name[name] = entries[-1]
+                added += 1
+        if updated or added:
+            _save_locked(user_dir, entries)
     return {"updated": updated, "added": added}
 
 
@@ -372,14 +381,15 @@ def update_send_result(
     creator 侧发过首条消息 ≠ consumer 私信页有会话；否则 run_send 会误判
     走通道 A 去 consumer 页定位，而列表里根本没有该会话导致失败。
     """
-    entries = load_ledger(user_dir)
-    for e in entries:
-        if e.get("display_name") == display_name:
-            e["last_sent_at"] = at or _now()
-            if ok and not via_creator:
-                e["has_conversation"] = True
-            break
-    _save(user_dir, entries)
+    with _lock:
+        entries = load_ledger(user_dir)
+        for e in entries:
+            if e.get("display_name") == display_name:
+                e["last_sent_at"] = at or _now()
+                if ok and not via_creator:
+                    e["has_conversation"] = True
+                break
+        _save_locked(user_dir, entries)
 
 
 def mark_no_consumer_conversation(user_dir: Path, display_name: str) -> None:
@@ -388,16 +398,17 @@ def mark_no_consumer_conversation(user_dir: Path, display_name: str) -> None:
     把误标的 has_conversation 修正回 false，避免每轮都误走通道 A 失败；
     channel 保持 creator，之后走通道 B 或 skipped。
     """
-    entries = load_ledger(user_dir)
-    changed = False
-    for e in entries:
-        if e.get("display_name") == display_name and e.get("channel") == "creator":
-            if e.get("has_conversation"):
-                e["has_conversation"] = False
-                changed = True
-            break
-    if changed:
-        _save(user_dir, entries)
+    with _lock:
+        entries = load_ledger(user_dir)
+        changed = False
+        for e in entries:
+            if e.get("display_name") == display_name and e.get("channel") == "creator":
+                if e.get("has_conversation"):
+                    e["has_conversation"] = False
+                    changed = True
+                break
+        if changed:
+            _save_locked(user_dir, entries)
 
 
 def stats(user_dir: Path = DATA_DIR) -> dict:

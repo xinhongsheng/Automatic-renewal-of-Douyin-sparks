@@ -31,7 +31,6 @@ from .sender import creator_channel
 logger = logging.getLogger("douyin-cloud-streak")
 
 STATE_PATH = DATA_DIR / "state.json"
-SCREENSHOT_PATH = DATA_DIR / "last_error.png"
 CHAT_URL = "https://www.douyin.com/chat"
 LOGIN_TEXTS = ["扫码登录", "验证码登录", "登录后查看", "登录后即可"]
 
@@ -40,10 +39,11 @@ def _now() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def _screenshot(page) -> None:
+def _screenshot(page, user_dir: Path = DATA_DIR) -> None:
     try:
-        page.screenshot(path=str(SCREENSHOT_PATH), timeout=5000)
-        logger.info("已保存页面截图: %s", SCREENSHOT_PATH)
+        screenshot_path = user_dir / "last_error.png"
+        page.screenshot(path=str(screenshot_path), timeout=5000)
+        logger.info("已保存页面截图: %s", screenshot_path)
     except Exception:
         pass
 
@@ -325,7 +325,11 @@ def _open_chat_page(page) -> bool:
 
 
 def _scroll_and_extract(page, collected: list[dict], max_rounds: int = 20) -> None:
-    """滚动聊天列表并提取联系人，直到没有新数据。"""
+    """滚动聊天列表并提取联系人，直到没有新数据。
+
+    stable 状态通过局部变量管理，不使用函数属性，线程安全。
+    """
+    stable = 0
     for _ in range(max_rounds):
         data = page.evaluate(_EXTRACT_JS) or []
         new_items = [x for x in data if x not in collected]
@@ -333,8 +337,7 @@ def _scroll_and_extract(page, collected: list[dict], max_rounds: int = 20) -> No
             collected.extend(new_items)
             stable = 0
         else:
-            stable = getattr(_scroll_and_extract, "_stable", 0) + 1
-            _scroll_and_extract._stable = stable
+            stable += 1
             if stable >= 2:
                 break
         try:
@@ -382,7 +385,6 @@ def fetch_chat_contacts(user_dir: Path = DATA_DIR, uid: str = "") -> dict:
                     except Exception:
                         logger.info("%s第 %s 次等待联系人列表超时", _tag, attempt + 1)
 
-                    _scroll_and_extract._stable = 0
                     _scroll_and_extract(page, collected)
 
                     if collected:
@@ -543,7 +545,7 @@ def run_send(user_dir: Path = DATA_DIR, dry_run: bool = False, only_names: list[
                 if not logged:
                     result["logged_out"] = True
                     result["failed"].append({"name": "_system", "reason": why})
-                    _screenshot(page)
+                    _screenshot(page, user_dir)
                     return result
 
                 logger.info("%s待发送好友 %s 人，dry_run=%s", _tag, len(targets), dry_run)

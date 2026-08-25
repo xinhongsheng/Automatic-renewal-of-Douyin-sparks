@@ -181,5 +181,36 @@ def _do_send(page, context, nickname: str, msg_text: str, dry_run: bool, max_scr
     input_box.click()
     page.keyboard.type(msg_text, delay=100)
     page.keyboard.press("Enter")
+
+    # 校验输入框是否清空，确认消息真正发出
+    deadline = time.time() + 8
+    sent = False
+    while time.time() < deadline:
+        time.sleep(1)
+        try:
+            cur = input_box.inner_text() or ""
+            if msg_text not in cur:
+                sent = True
+                break
+        except Exception:
+            pass
+
+    if sent:
+        return True, "ok"
+
+    # 重试一次
+    logger.warning("通道 B 未检测到消息发出，重试一次")
+    if detect_rate_limit(page):
+        return False, "重试时检测到「操作频繁/验证码」提示"
+    input_box.click()
+    page.keyboard.type(msg_text, delay=100)
+    page.keyboard.press("Enter")
     time.sleep(3)
-    return True, "ok"
+
+    try:
+        cur = input_box.inner_text() or ""
+        if msg_text not in cur:
+            return True, "ok"
+    except Exception:
+        pass
+    return False, "通道 B 发送后输入框未清空，消息可能未发出"

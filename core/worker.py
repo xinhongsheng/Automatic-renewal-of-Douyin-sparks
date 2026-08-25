@@ -40,3 +40,9 @@ def try_acquire_user(uid: str) -> bool:
 
 def release_user(uid: str) -> None:
     user_lock(uid).release()
+
+
+def cleanup_user(uid: str) -> None:
+    """删除用户时调用，清理对应的 lock 对象，避免内存泄漏。"""
+    with _user_locks_guard:
+        _user_locks.pop(uid, None)
