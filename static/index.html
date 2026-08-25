@@ -687,6 +687,35 @@
                 </el-form-item>
               </el-form>
             </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">🔐 账号安全</h3>
+                  <p class="card-desc">修改当前登录账号（{{ currentUser?.username }}）的密码。</p>
+                </div>
+              </div>
+              <el-form label-position="top" style="max-width: 420px;">
+                <el-form-item label="原密码">
+                  <el-input v-model="pwdForm.oldPassword" type="password" show-password placeholder="请输入当前密码" />
+                </el-form-item>
+                <el-form-item label="新密码">
+                  <el-input v-model="pwdForm.newPassword" type="password" show-password placeholder="至少 6 位" />
+                </el-form-item>
+                <el-form-item label="确认新密码">
+                  <el-input
+                    v-model="pwdForm.confirmPassword"
+                    type="password"
+                    show-password
+                    placeholder="再次输入新密码"
+                    @keyup.enter="doChangePassword"
+                  />
+                </el-form-item>
+                <el-button type="primary" class="btn-action-primary" :loading="changingPassword" @click="doChangePassword">
+                  修改密码
+                </el-button>
+              </el-form>
+            </div>
           </div>
 
           <!-- 4. 运行日志终端页 -->
@@ -780,6 +809,7 @@
                         <el-avatar :size="28" :src="row.avatar_url" v-if="row.avatar_url" />
                         <span>{{ row.nickname }}</span>
                       </div>
+                      <span v-else-if="row.has_state" style="color:var(--text-muted);">已上传（昵称未获取）</span>
                       <span v-else style="color:var(--text-muted);">未上传</span>
                     </template>
                   </el-table-column>
@@ -1005,6 +1035,38 @@
           authed.value = false;
           currentUser.value = null;
           ElementPlus.ElMessage.success('已退出登录');
+        };
+
+        const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' });
+        const changingPassword = ref(false);
+        const doChangePassword = async () => {
+          if (!pwdForm.oldPassword || !pwdForm.newPassword || !pwdForm.confirmPassword) {
+            ElementPlus.ElMessage.warning('请填写原密码、新密码和确认密码');
+            return;
+          }
+          if (pwdForm.newPassword.length < 6) {
+            ElementPlus.ElMessage.warning('新密码至少 6 位');
+            return;
+          }
+          if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+            ElementPlus.ElMessage.warning('两次输入的新密码不一致');
+            return;
+          }
+          changingPassword.value = true;
+          try {
+            await api.post('/api/auth/change-password', {
+              old_password: pwdForm.oldPassword,
+              new_password: pwdForm.newPassword
+            });
+            ElementPlus.ElMessage.success('密码修改成功');
+            pwdForm.oldPassword = '';
+            pwdForm.newPassword = '';
+            pwdForm.confirmPassword = '';
+          } catch (e) {
+            ElementPlus.ElMessage.error('修改失败: ' + (e.response?.data?.detail || e.message));
+          } finally {
+            changingPassword.value = false;
+          }
         };
 
         const admin = reactive({ inviteCodes: [], users: [], newUsername: '', newPassword: '' });
@@ -1395,6 +1457,9 @@
           doLogin,
           doRegister,
           doLogout,
+          pwdForm,
+          changingPassword,
+          doChangePassword,
           loadAdmin,
           createInviteCodes,
           deleteInviteCode,

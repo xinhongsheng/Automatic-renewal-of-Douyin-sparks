@@ -358,6 +358,11 @@ class LoginBody(BaseModel):
     password: str
 
 
+class ChangePasswordBody(BaseModel):
+    old_password: str
+    new_password: str
+
+
 # ── API 路由 ──────────────────────────────────────────────────────────────
 
 
@@ -402,6 +407,15 @@ def api_me(user: dict = Depends(get_current_user)) -> dict:
     return auth.public_user(user)
 
 
+@app.post("/api/auth/change-password")
+def api_change_password(body: ChangePasswordBody, user: dict = Depends(get_current_user)) -> dict:
+    res = auth.change_password(user["id"], body.old_password, body.new_password)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("reason", "修改失败"))
+    logger.info("[%s] 已修改登录密码", user["id"])
+    return {"ok": True}
+
+
 # ── 管理员 ────────────────────────────────────────────────────────────────
 
 
@@ -433,9 +447,11 @@ def admin_list_users(_: dict = Depends(require_admin)) -> dict:
     users = []
     for u in auth.list_users():
         info = auth.public_user(u)
-        # 从 state.json 提取抖音昵称和头像
         udir = user_data_dir(u["id"])
         acct = automation.get_douyin_account_info(udir)
+        if acct.get("has_state") and automation.nickname_needs_refresh(udir):
+            automation.refresh_douyin_account_info(udir, uid=u["id"])
+            acct = automation.get_douyin_account_info(udir)
         info["nickname"] = acct.get("nickname") if acct.get("has_state") else None
         info["avatar_url"] = acct.get("avatar_url") if acct.get("has_state") else None
         info["has_state"] = acct.get("has_state", False)
@@ -725,6 +741,18 @@ async def api_upload_state(
     udir.mkdir(parents=True, exist_ok=True)
     (udir / "state.json").write_bytes(normalized)
     logger.info("[%s] 已更新登录态 state.json（%s 字节）", uid, len(normalized))
+    update_runtime(
+        udir,
+        douyin_nickname=None,
+        douyin_avatar_url=None,
+        douyin_account_at=None,
+        douyin_account_attempt_at=None,
+    )
+    threading.Thread(
+        target=automation.refresh_douyin_account_info,
+        args=(udir, uid),
+        daemon=True,
+    ).start()
     warning = _find_state_conflict(uid, udir)
     return {"ok": True, "size": len(normalized), "warning": warning}
 

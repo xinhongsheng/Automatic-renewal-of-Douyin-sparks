@@ -108,6 +108,24 @@ def find_user(username: str, data_dir: Path = DATA_DIR) -> dict | None:
     return None
 
 
+def change_password(uid: str, old_password: str, new_password: str,
+                    data_dir: Path = DATA_DIR) -> dict:
+    """校验原密码后为指定用户设置新密码，返回 {ok, reason?}。"""
+    users = load_users(data_dir)
+    user = users.get(uid)
+    if not user:
+        return {"ok": False, "reason": "账号不存在"}
+    if not verify_password(user, str(old_password or "")):
+        return {"ok": False, "reason": "原密码错误"}
+    if len(str(new_password or "")) < 6:
+        return {"ok": False, "reason": "新密码至少 6 位"}
+    salt = secrets.token_bytes(16)
+    user["salt"] = salt.hex()
+    user["password_hash"] = hash_password(new_password, salt)
+    _save_users(data_dir, users)
+    return {"ok": True}
+
+
 def get_user(uid: str, data_dir: Path = DATA_DIR) -> dict | None:
     return load_users(data_dir).get(uid)
 

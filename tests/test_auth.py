@@ -44,3 +44,25 @@ def test_delete_invite_code(tmp_path):
     assert auth.delete_invite_code(code, data_dir=tmp_path) is True
     assert code not in [c["code"] for c in auth.list_invite_codes(data_dir=tmp_path)]
     assert auth.delete_invite_code(code, data_dir=tmp_path) is False
+
+
+def test_change_password_success(tmp_path):
+    u = auth.create_user("carol", "secret123", data_dir=tmp_path)
+    res = auth.change_password(u["id"], "secret123", "newpass456", data_dir=tmp_path)
+    assert res["ok"] is True
+    fresh = auth.get_user(u["id"], data_dir=tmp_path)
+    assert auth.verify_password(fresh, "newpass456")
+    assert not auth.verify_password(fresh, "secret123")
+
+
+def test_change_password_wrong_old_password(tmp_path):
+    u = auth.create_user("dave", "secret123", data_dir=tmp_path)
+    res = auth.change_password(u["id"], "wrong-old", "newpass456", data_dir=tmp_path)
+    assert res["ok"] is False
+    assert auth.verify_password(auth.get_user(u["id"], data_dir=tmp_path), "secret123")
+
+
+def test_change_password_too_short_or_missing_user(tmp_path):
+    u = auth.create_user("erin", "secret123", data_dir=tmp_path)
+    assert auth.change_password(u["id"], "secret123", "12345", data_dir=tmp_path)["ok"] is False
+    assert auth.change_password("no-such-uid", "secret123", "newpass456", data_dir=tmp_path)["ok"] is False

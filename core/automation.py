@@ -12,9 +12,13 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote
+
+import requests
 
 from .browser import open_browser
 from . import ledger, worker
@@ -559,11 +563,153 @@ def run_send(user_dir: Path = DATA_DIR, dry_run: bool = False, only_names: list[
     return result
 
 
+HOME_URL = "https://www.douyin.com/"
+
+_HTTP_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+
+NICKNAME_CACHE_TTL = 7 * 24 * 3600
+
+
+def _parse_self_info_from_html(html: str) -> dict | None:
+    """从抖音首页 HTML 内嵌的 RENDER_DATA 中解析当前登录用户信息。
+
+    首页在登录态有效时会内嵌 URL 编码的 JSON：`"isLogin":true,"info":{...}`，
+    info 中含 nickname / avatarUrl 等字段，无需接口签名即可提取。
+    """
+    m = re.search(r'isLogin(?:%22%3A|"\s*:\s*)(?:%20|\s)*true', html)
+    if not m:
+        return None
+    idx = m.end()
+    chunk = unquote(html[idx: idx + 12000])
+    m = re.search(r'"info"\s*:\s*\{', chunk)
+    if not m:
+        return None
+    start = m.end() - 1
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(chunk)):
+        ch = chunk[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                try:
+                    return json.loads(chunk[start: i + 1])
+                except Exception:
+                    return None
+    return None
+
+
+def refresh_douyin_account_info(user_dir: Path = DATA_DIR, uid: str = "") -> dict:
+    """带登录态请求抖音首页，抓取当前登录用户的昵称/头像并缓存到 runtime.json。
+
+    抖音新版登录态已不再下发 user_info Cookie，改用此方法在线获取。
+    """
+    _tag = f"[{uid}] " if uid else ""
+    state_path = user_dir / "state.json"
+    if not state_path.exists():
+        return {"ok": False, "reason": "no_state"}
+    try:
+        data = json.loads(state_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            cookies = data.get("cookies", [])
+        elif isinstance(data, list):
+            cookies = data
+        else:
+            cookies = []
+        cookie_header = "; ".join(
+            f"{c.get('name')}={c.get('value')}"
+            for c in cookies
+            if isinstance(c, dict) and c.get("name") and c.get("value")
+            and "douyin.com" in (c.get("domain") or "")
+        )
+        if not cookie_header:
+            return {"ok": False, "reason": "no_cookie"}
+        resp = requests.get(
+            HOME_URL,
+            headers={
+                "User-Agent": _HTTP_UA,
+                "Cookie": cookie_header,
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "zh-CN,zh;q=0.9",
+            },
+            timeout=(5, 15),
+        )
+        info = _parse_self_info_from_html(resp.text or "")
+        nickname = (info or {}).get("nickname")
+        if not nickname:
+            update_runtime(user_dir, douyin_account_attempt_at=_now())
+            return {"ok": False, "reason": "not_logged_in"}
+        fields = {
+            "douyin_nickname": nickname,
+            "douyin_avatar_url": (info or {}).get("avatarUrl"),
+            "douyin_account_at": _now(),
+            "douyin_account_attempt_at": _now(),
+        }
+        update_runtime(user_dir, **fields)
+        logger.info("%s已获取抖音账号昵称: %s", _tag, nickname)
+        return {"ok": True, **fields}
+    except Exception as e:
+        logger.warning("%s获取抖音账号信息失败: %s", _tag, str(e)[:120])
+        return {"ok": False, "reason": "error"}
+
+
+def _cached_account_info(user_dir: Path) -> dict | None:
+    try:
+        rt = load_runtime(user_dir)
+    except Exception:
+        return None
+    nickname = rt.get("douyin_nickname")
+    if not nickname:
+        return None
+    return {"nickname": nickname, "avatar_url": rt.get("douyin_avatar_url")}
+
+
+def nickname_needs_refresh(user_dir: Path = DATA_DIR) -> bool:
+    """昵称缓存缺失、无时间戳或超过 TTL 时需要重新抓取。
+
+    无昵称但近期已确认过「登录态失效」时不重复抓取，避免管理页每次加载都请求抖音。
+    """
+    try:
+        rt = load_runtime(user_dir)
+    except Exception:
+        return True
+
+    def _age(key: str) -> float | None:
+        try:
+            at = datetime.fromisoformat(str(rt.get(key)))
+        except Exception:
+            return None
+        return (datetime.now().astimezone() - at).total_seconds()
+
+    if not rt.get("douyin_nickname"):
+        age = _age("douyin_account_attempt_at")
+        return age is None or age > NICKNAME_CACHE_TTL
+    age = _age("douyin_account_at")
+    return age is None or age > NICKNAME_CACHE_TTL
+
+
 def get_douyin_account_info(user_dir: Path = DATA_DIR) -> dict:
     """从 state.json 中提取抖音账号标识信息，用于在前端展示当前登录态归属。
 
     提取 uid_tt / sessionid 的前几位作为账号指纹，方便用户确认是否上传了正确的登录态。
-    同时从 user_info cookie 中提取 nickname / avatarUrl 用于管理员面板展示。
+    昵称/头像优先取 user_info Cookie（新版登录态已无此 Cookie），取不到时回退到
+    runtime.json 中缓存的 refresh_douyin_account_info 抓取结果。本函数只做本地读取，
+    不发起网络请求。
     """
     state_path = user_dir / "state.json"
     if not state_path.exists():
@@ -603,6 +749,11 @@ def get_douyin_account_info(user_dir: Path = DATA_DIR) -> dict:
                     avatar_url = info.get("avatarUrl") or avatar_url
                 except (json.JSONDecodeError, TypeError):
                     pass
+        if not nickname:
+            cached = _cached_account_info(user_dir)
+            if cached:
+                nickname = cached.get("nickname")
+                avatar_url = avatar_url or cached.get("avatar_url")
         return {
             "has_state": True,
             "uid_tt": uid_tt,
